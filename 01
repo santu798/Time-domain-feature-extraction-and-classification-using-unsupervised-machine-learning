@@ -1,0 +1,108 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy.stats import skew, kurtosis
+from sklearn.cluster import KMeans
+
+# Load dataset
+file_path = r"D:\microphoe\01new3-5010-3new0w7440.lvm"
+df = pd.read_csv(file_path, sep=r'\s+', header=None, names=['Time', 'Amplitude'])
+
+# Plot
+plt.rcParams['font.family'] = 'Times New Roman'
+plt.figure(figsize=(8, 4))
+plt.plot(df['Time'], df['Amplitude'], color='blue')
+plt.xlabel('Time (s)', fontsize=14)
+plt.ylabel('Amplitude', fontsize=14)
+plt.title('Time vs Amplitude', fontsize=16)
+plt.tick_params(axis='both', labelsize=12)
+plt.show()
+
+# Remove DC offset
+signal = df['Amplitude'] - df['Amplitude'].mean()
+
+# Segment size in seconds
+segment_duration = 0.1  # 100 ms
+
+# Create breakpoints
+start_time = df['Time'].iloc[0]
+end_time = df['Time'].iloc[-1]
+breakpoints = np.arange(start_time, end_time, segment_duration)
+
+# Extract features
+feature_list = []
+for t in breakpoints:
+    mask = (df['Time'] >= t) & (df['Time'] < t + segment_duration)
+    segment = signal[mask].values  
+
+    if len(segment) > 0:
+        mean_val = np.mean(segment)
+        std_val = np.std(segment)
+        rms_val = np.sqrt(np.mean(segment ** 2))
+        ptp_val = np.ptp(segment)
+        skew_val = skew(segment)
+        kurt_val = kurtosis(segment)
+
+        feature_list.append([t, mean_val, std_val, rms_val, ptp_val, skew_val, kurt_val])
+
+# Create DataFrame of features
+features_df = pd.DataFrame(feature_list, columns=[
+    'Start_Time', 'Mean', 'Std_Dev', 'RMS', 'Peak_to_Peak', 'Skewness', 'Kurtosis'
+])
+
+print(features_df.head())
+print(f"Total segments: {len(features_df)}")
+
+
+# Plot each feature vs Start_Time
+plt.figure(figsize=(12, 8))
+
+plt.subplot(3, 2, 1)
+plt.plot(features_df['Start_Time'], features_df['Mean'], color='blue')
+plt.title('Mean'); plt.xlabel('Time (s)'); plt.ylabel('Mean')
+
+plt.subplot(3, 2, 2)
+plt.plot(features_df['Start_Time'], features_df['Std_Dev'], color='orange')
+plt.title('Standard Deviation'); plt.xlabel('Time (s)'); plt.ylabel('Std Dev')
+
+plt.subplot(3, 2, 3)
+plt.plot(features_df['Start_Time'], features_df['RMS'], color='green')
+plt.title('RMS'); plt.xlabel('Time (s)'); plt.ylabel('RMS')
+
+plt.subplot(3, 2, 4)
+plt.plot(features_df['Start_Time'], features_df['Peak_to_Peak'], color='red')
+plt.title('Peak-to-Peak'); plt.xlabel('Time (s)'); plt.ylabel('P2P')
+
+plt.subplot(3, 2, 5)
+plt.plot(features_df['Start_Time'], features_df['Skewness'], color='purple')
+plt.title('Skewness'); plt.xlabel('Time (s)'); plt.ylabel('Skewness')
+
+plt.subplot(3, 2, 6)
+plt.plot(features_df['Start_Time'], features_df['Kurtosis'], color='brown')
+plt.title('Kurtosis'); plt.xlabel('Time (s)'); plt.ylabel('Kurtosis')
+
+plt.tight_layout()
+plt.show()
+
+# Take RMS values as a 2D array (required by sklearn)
+X = features_df['RMS'].values.reshape(-1, 1)
+
+# Number of clusters (you can change this)
+k = 2
+kmeans = KMeans(n_clusters=k, random_state=0, n_init=10)
+features_df['Cluster'] = kmeans.fit_predict(X)
+
+# Plot RMS vs Time with cluster colors
+plt.figure(figsize=(10, 5))
+for cluster in range(k):
+    mask = features_df['Cluster'] == cluster
+    plt.scatter(features_df['Start_Time'][mask], features_df['RMS'][mask], label=f'Cluster {cluster}')
+
+plt.xlabel('Time (s)')
+plt.ylabel('RMS')
+plt.title('Clustering on RMS Feature')
+plt.legend()
+plt.show()
+
+print("Cluster centers (RMS values):", kmeans.cluster_centers_.flatten())
+
